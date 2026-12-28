@@ -1,0 +1,18 @@
+# Firmware secrets (WiFi, Firebase)
+secrets.h
+**/secrets.h
+
+# Firebase Admin SDK & Python AI credentials
+serviceAccountKey.json
+**/serviceAccountKey.json
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

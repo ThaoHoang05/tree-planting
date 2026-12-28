@@ -1,0 +1,78 @@
+{
+  "sensors": {
+    "current": {
+      "soilRaw": 1850,
+      "soilPct": 46,
+      "soilOk": true,
+      "lightRaw": 1200,
+      "lightPct": 70,
+      "temp": 28.5,
+      "hum": 72,
+      "dhtOk": true,
+      "rain": false,
+      "waterLevelOk": true,
+      "updatedAt": 1766920500
+    },
+    "history": {
+      "1766920500": {
+        "soilPct": 46,
+        "lightPct": 70,
+        "temp": 28.5,
+        "hum": 72,
+        "rain": false,
+        "pumpOn": false
+      }
+    }
+  },
+  "control": {
+    "mode": "auto",
+    "manual": {
+      "pump": false,
+      "durationSec": 15
+    },
+    "auto": {
+      "soilOnPct": 35,
+      "soilOffPct": 60,
+      "maxPumpSec": 15,
+      "soakSec": 60
+    },
+    "schedule": {
+      "enabled": true,
+      "times": ["06:00", "17:00"],
+      "durationSec": 10
+    },
+    "aiCommand": {
+      "commandId": "cmd_0",
+      "shouldWater": false,
+      "durationSec": 0,
+      "issuedAt": 1766920500
+    }
+  },
+  "status": {
+    "pumpOn": false,
+    "activeMode": "auto",
+    "reason": "khoi tao",
+    "lastWateredAt": 0,
+    "lastSeen": 1766920500
+  },
+  "ai": {
+    "prediction": {
+      "waterNeedMl": 0,
+      "recommendedSec": 0,
+      "decision": "wait",
+      "reason": "Chua co du lieu du bao",
+      "et0": 0,
+      "rainForecastMm": 0,
+      "updatedAt": 1766920500
+    },
+    "alerts": {
+      "alert_0": {
+        "type": "system",
+        "severity": "info",
+        "message": "He thong san sang",
+        "resolved": true,
+        "createdAt": 1766920500
+      }
+    }
+  }
+}
