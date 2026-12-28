@@ -9,14 +9,19 @@ Kế hoạch chi tiết: https://claude.ai/artifact/1ExnksNJ5cgjhiM5YweDzo
 ```
 tuoi-cay-thong-minh/
 ├── firmware/
-│   ├── tuoi_cay_esp32/          # chương trình chính (Arduino)
-│   │   ├── tuoi_cay_esp32.ino   # setup()/loop()
-│   │   ├── config.h             # chân GPIO, hiệu chuẩn, ngưỡng (dự kiến tách)
-│   │   └── secrets.h            # WiFi, khóa Firebase — KHÔNG commit
+│   ├── watering_esp32/          # chương trình chính (Arduino)
+│   │   └── tree_watering_esp32/
+│   │       ├── tree_watering_esp32.ino
+│   │       ├── config.h         # chân GPIO, hiệu chuẩn, ngưỡng (dự kiến tách)
+│   │       ├── cloud.h / .cpp   # MQTT (PubSubClient + ArduinoJson, buffer 512B)
+│   │       └── secrets.h        # WiFi, tài khoản MQTT — KHÔNG commit
 │   └── tests/                   # sketch thử từng phần, mỗi sketch 1 thư mục trùng tên
-├── web/                         # web dashboard HTML/JS + Firebase
-├── ai/                          # Python: dự đoán lượng nước, phát hiện bất thường
-├── ai-benh-la/                  # mô hình nhận diện bệnh lá (TensorFlow.js)
+├── backend/                     # Docker Compose: Mosquitto + PostgreSQL + FastAPI + Cloudflared
+│   ├── mosquitto/               # mosquitto.conf, passwd (KHÔNG commit), acl
+│   └── app/                     # FastAPI, MQTT client, SQLAlchemy (7 bảng), APScheduler, Open-Meteo
+├── firebase/                    # Deploy lên Firebase (Hosting + Cloud Functions)
+│   ├── hosting/                 # Web dashboard HTML/JS + mô hình bệnh lá TensorFlow.js
+│   └── functions/               # Cloud Functions (Python): AI lượng nước + Isolation Forest
 ├── hardware/                    # sơ đồ đấu nối, ảnh mạch, linh kiện
 └── docs/                        # báo cáo, slide
 ```
@@ -76,12 +81,14 @@ Mọi chế độ: chặn bơm khi bồn hết nước (khi có cảm biến m�
 - Gom các con số cần chỉnh vào phần CẤU HÌNH đầu file (sau này là `config.h`).
 - Tính năng mới thử trong `firmware/tests/` trước, chạy ổn mới gộp vào chương trình chính.
 
-## Cloud, web, AI (chưa làm)
-- **Firebase Realtime Database**: ESP32 gửi số liệu mỗi 5 phút, đọc lệnh bơm/chế độ. Cần chạy trước **16/12** để thu dữ liệu cho AI.
-- **Open-Meteo API** (miễn phí, không key): dự báo mưa + ET0.
-- **AI 1 – lượng nước**: ET0 × Kc (cà phê ≈ 0,9–1,05, FAO-56) − mưa dự báo; thêm hồi quy / Random Forest (scikit-learn) học tốc độ khô đất.
-- **AI 2 – bất thường**: luật (bơm chạy mà độ ẩm không tăng, cảm biến đứng yên/nhảy) + Isolation Forest.
-- **AI 3 – bệnh lá**: ảnh lá cà phê (Kaggle) → Teachable Machine / Edge Impulse → TensorFlow.js chạy trên web.
+## Cloud, web, AI (kiến trúc MQTT + FastAPI + Firebase)
+- **MQTT Broker (Mosquitto)** + **Backend Python (FastAPI)** + **PostgreSQL**: chạy qua Docker Compose trong `backend/` (trên laptop hoặc VPS), mở HTTPS ra ngoài qua **Cloudflare Tunnel**.
+- **ESP32 ↔ MQTT**: `PubSubClient` + `ArduinoJson` (buffer 512 byte), topic `tuoicay/{deviceId}/telemetry|event|status|cmd|cmd/ack|config`, có Last Will (`offline`) và `config` retained.
+- **Open-Meteo API** (miễn phí, không key): dự báo mưa + ET0 (backend lưu tạm 1 giờ).
+- **Firebase Hosting**: chứa Web dashboard + **AI 3 – bệnh lá** (TensorFlow.js chạy trên trình duyệt).
+- **Firebase Cloud Functions (Python, gói Blaze)**: chạy mỗi giờ gọi API backend (qua `X-API-Key`):
+  - **AI 1 – lượng nước**: ET0 × Kc (cà phê ≈ 0,9–1,05, FAO-56) − mưa dự báo; thêm hồi quy / Random Forest (scikit-learn).
+  - **AI 2 – bất thường**: luật cứng tại backend (bơm chạy mà độ ẩm không tăng, cảm biến vô lý) + Isolation Forest trên Cloud Functions.
 
 ## Lỗi đã gặp và cách xử lý
 - `Could not open COMx` / error 31 / `Write timeout`: ESP32 reset liên tục do sụt áp hoặc nhiễu bơm, hoặc cổng USB gốc nhảy số COM. Xử lý: tắt HW-131 khi nạp, đóng Serial Monitor, dùng cổng COM/UART; nếu kẹt: giữ BOOT khi cắm cáp.
@@ -91,8 +98,9 @@ Mọi chế độ: chặn bơm khi bồn hết nước (khi có cảm biến m�
 
 ## Việc tiếp theo
 - [ ] Chốt hạn nộp với giảng viên
-- [ ] WiFi + Firebase, gửi dữ liệu mỗi 5 phút
-- [ ] Chế độ hẹn giờ (NTP)
+- [ ] WiFi + NTP + MQTT (`cloud.h/.cpp`), publish `telemetry` và `status`
+- [ ] Dựng `backend/` (Mosquitto, PostgreSQL, FastAPI) để thu dữ liệu `telemetry`
+- [ ] Chế độ hẹn giờ (`APScheduler`) và config retained
 - [ ] Mua: tua vít, tụ, diode, cảm biến mưa, mực nước, board đồng, chậu/đất/cây
-- [ ] Tách code thành `config.h`, `sensors`, `pump`, `cloud`
-- [ ] Web dashboard + 3 tính năng AI
+- [ ] Tách firmware thành `config.h`, `sensors`, `pump`, `cloud`
+- [ ] Web dashboard (Firebase Hosting) + Cloud Functions AI (Blaze)

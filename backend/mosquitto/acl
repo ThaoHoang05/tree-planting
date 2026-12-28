@@ -1,0 +1,12 @@
+# Backend co toan quyen doc/ghi moi topic tuoicay/
+user backend
+topic readwrite tuoicay/#
+
+# Thiet bi chau01 chi publish telemetry, event, status, cmd/ack; chi subscribe cmd, config
+user chau01
+topic write tuoicay/chau01/telemetry
+topic write tuoicay/chau01/event
+topic write tuoicay/chau01/status
+topic write tuoicay/chau01/cmd/ack
+topic read tuoicay/chau01/cmd
+topic read tuoicay/chau01/config

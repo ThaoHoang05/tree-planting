@@ -1,17 +1,20 @@
-# Firmware secrets (WiFi, Firebase)
+# Firmware secrets (WiFi, MQTT)
 secrets.h
 **/secrets.h
 
-# Firebase Admin SDK & Python AI credentials
-serviceAccountKey.json
-**/serviceAccountKey.json
-.env
+# Backend & Mosquitto secrets
+backend/.env
+backend/mosquitto/passwd
 
 # Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# Firebase
+.firebase/
+firebase/functions/venv/
 
 # OS / Editor
 .DS_Store
