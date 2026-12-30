@@ -50,7 +50,7 @@ const bool LIGHT_INVERT = true;
 #define DHT_TYPE DHT11
 DHT dht(PIN_DHT, DHT_TYPE);
 
-enum Mode { MODE_AUTO, MODE_MANUAL };
+enum Mode { MODE_AUTO, MODE_MANUAL, MODE_SCHEDULE };
 Mode mode = MODE_AUTO;
 
 bool pumpOn = false;
@@ -63,14 +63,23 @@ unsigned long lastRead = 0;
 int soilRaw = 0, soilPct = 0, lightRaw = 0, lightPct = 0;
 float temp = NAN, hum = NAN;
 bool soilOk = false;
+float soilOn = SOIL_ON_PCT, soilOff = SOIL_OFF_PCT;
+unsigned long pumpLimit = MAX_PUMP_MS, runLimit = MAX_PUMP_MS, soak = SOAK_MS;
+bool statusDirty = true;
+const char* pumpReason = "startup";
+int64_t lastWatered = 0;
 
 // ---------- Relay (kich muc THAP) ----------
 void setPump(bool on, const char* reason) {
   if (on == pumpOn) return;
   pumpOn = on;
+  pumpReason = reason;
+  statusDirty = true;
   digitalWrite(PIN_RELAY, on ? LOW : HIGH);
   if (on) {
     pumpStartedAt = millis();
+    runLimit = pumpLimit;
+    lastWatered = time(nullptr) > 1700000000 ? time(nullptr) : 0;
   } else {
     pumpStoppedAt = millis();
     everWatered = true;
@@ -107,11 +116,12 @@ void controlPump() {
   unsigned long now = millis();
 
   // An toan 1: bom chay qua lau -> tat (ap dung moi che do)
-  if (pumpOn && now - pumpStartedAt >= MAX_PUMP_MS) {
+  if (pumpOn && now - pumpStartedAt >= runLimit) {
     setPump(false, "het thoi gian toi da");
     return;
   }
 
+  if (!soilOk) setPump(false, "loi cam bien");
   if (mode != MODE_AUTO) return;
 
   // Cho 15 giay sau khi khoi dong moi cho tu dong tuoi
@@ -125,17 +135,17 @@ void controlPump() {
   }
 
   if (pumpOn) {
-    if (soilPct >= SOIL_OFF_PCT) setPump(false, "dat du am");
+    if (soilPct >= soilOff) setPump(false, "dat du am");
   } else {
-    bool soaking = everWatered && (now - pumpStoppedAt < SOAK_MS);
-    if (soilPct < SOIL_ON_PCT && !soaking) setPump(true, "dat kho");
+    bool soaking = everWatered && (now - pumpStoppedAt < soak);
+    if (soilPct < soilOn && !soaking) setPump(true, "dat kho");
   }
 }
 
 // ---------- In trang thai ----------
 void printStatus() {
   Serial.printf("[%s] Dat: %4d (%3d%%)%s | Anh sang: %3d%% | ",
-                mode == MODE_AUTO ? "AUTO" : "TAY ",
+                mode == MODE_AUTO ? "AUTO" : mode == MODE_MANUAL ? "TAY " : "LICH",
                 soilRaw, soilPct, soilOk ? "" : " LOI",
                 lightPct);
   if (isnan(temp) || isnan(hum)) Serial.print("DHT11: loi | ");
@@ -143,8 +153,8 @@ void printStatus() {
 
   if (pumpOn) {
     Serial.printf("Bom: BAT (%lus)\n", (millis() - pumpStartedAt) / 1000);
-  } else if (mode == MODE_AUTO && everWatered && millis() - pumpStoppedAt < SOAK_MS) {
-    Serial.printf("Bom: tat, cho ngam %lus\n", (SOAK_MS - (millis() - pumpStoppedAt)) / 1000);
+  } else if (mode == MODE_AUTO && everWatered && millis() - pumpStoppedAt < soak) {
+    Serial.printf("Bom: tat, cho ngam %lus\n", (soak - (millis() - pumpStoppedAt)) / 1000);
   } else {
     Serial.println("Bom: tat");
   }
@@ -154,6 +164,7 @@ void printStatus() {
 void handleSerial() {
   if (!Serial.available()) return;
   String cmd = Serial.readStringUntil('\n');
+  statusDirty = true;
   cmd.trim();
   cmd.toLowerCase();
 
@@ -173,6 +184,13 @@ void handleSerial() {
   }
 }
 
+#if __has_include("secrets.h") && __has_include("mqtt_local.h")
+#include "irrigation_mqtt.h"
+#else
+void startNetwork() { Serial.println("MQTT disabled: missing secrets.h or mqtt_local.h"); }
+void pollNetwork() {}
+#endif
+
 void setup() {
   digitalWrite(PIN_RELAY, HIGH);   // dat HIGH truoc de bom khong chay luc khoi dong
   pinMode(PIN_RELAY, OUTPUT);
@@ -182,6 +200,8 @@ void setup() {
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
   dht.begin();
+  Serial.setTimeout(20);
+  startNetwork();
 
   Serial.println();
   Serial.println("=== He thong tuoi cay - che do cam bien ===");
@@ -191,10 +211,11 @@ void setup() {
 }
 
 void loop() {
+  pollNetwork();
   handleSerial();
 
   // Kiem tra an toan thoi gian bom lien tuc, khong cho het chu ky doc cam bien
-  if (pumpOn && millis() - pumpStartedAt >= MAX_PUMP_MS) {
+  if (pumpOn && millis() - pumpStartedAt >= runLimit) {
     setPump(false, "het thoi gian toi da");
   }
 
