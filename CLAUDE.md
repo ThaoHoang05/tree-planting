@@ -47,16 +47,16 @@ Board: **ESP32-S3 DevKitC N16R8** (2 cổng USB-C). Dùng **cổng COM/UART (chi
 | Độ ẩm đất điện dung v1.2 | VCC / GND / AOUT | 3V3 / GND / **GPIO4** |
 | Ánh sáng (quang trở) | VCC / GND / AO | 3V3 / GND / **GPIO5** |
 | DHT11 (module 3 chân) | + / − / S | 3V3 / GND / **GPIO17** |
-| Relay 2 kênh SRD-05VDC | VCC / IN1 | 3V3 / **GPIO38** (IN2 dự phòng) |
+| Relay 2 kênh SRD-05VDC | VCC / IN1 / IN2 | 3V3 / **GPIO18** (bơm) / **GPIO8** (dự phòng) |
 | Relay — cuộn hút | JD-VCC / GND | 5V / GND của **HW-131** (đã rút jumper) |
-| Bơm chìm mini 3–5V | đỏ / đen | ốc NO relay 1 / GND HW-131; COM relay 1 ← 5V HW-131 |
-| Cảm biến mưa (chưa mua) | DO hoặc AO | dự kiến **GPIO6** |
-| Cảm biến mực nước (chưa mua) | — | dự kiến **GPIO7** |
+| Bơm chìm mini 3–5V | đỏ / đen | ốc NO relay 1 / GND HW-131; COM relay 1 ← 5V HW-131; kèm diode 1N4007 + tụ 1000 µF |
+| Cảm biến mưa (chưa lắp, `USE_RAIN = false`) | + / − / DO | 3V3 / GND / **GPIO6** |
+| Cảm biến mực nước HW-038 | + / − / S | 3V3 / GND / **GPIO7** |
 
 ### Nguồn
 - ESP32: USB riêng. Relay + bơm: **HW-131** cấp qua USB 5V (bật nút nguồn, jumper ở 5V).
 - Không bao giờ lấy điện cho relay/bơm từ ESP32 → sụt áp, ESP32 reset, không nạp được code.
-- Cần thêm tụ 470–1000 µF + diode 1N4007 song song bơm để dập nhiễu (chưa gắn).
+- Chống nhiễu bơm trên board hàn: tụ 1000 µF + diode 1N4007 song song bơm.
 - LM2596 + adapter chỉnh áp: phương án dự phòng, chưa dùng.
 
 ### Ràng buộc chân
@@ -73,7 +73,7 @@ Board: **ESP32-S3 DevKitC N16R8** (2 cổng USB-C). Dùng **cổng COM/UART (chi
 - Hiệu chuẩn đất (đo 12/12/2026): `SOIL_DRY = 2620` (không khí), `SOIL_WET = 960` (nước). Ướt hơn → số nhỏ hơn.
 - Ngưỡng tạm (chỉnh khi có đất thật): bật bơm < 35%, tắt ≥ 60%.
 - An toàn: bơm tối đa 15 s/lần, nghỉ ngấm 60 s, không tự tưới 15 s đầu sau khởi động, raw ngoài 500–3300 = cảm biến lỗi → không tưới.
-- Relay **kích mức THẤP**: LOW = bật. Luôn `digitalWrite(PIN_RELAY, HIGH)` **trước** `pinMode(OUTPUT)`.
+- Relay **kích mức THẤP**: LOW = bật. Luôn `digitalWrite(PIN_RELAY1, HIGH)` **trước** `pinMode(OUTPUT)`.
 
 ### Chế độ tưới
 1. Hẹn giờ — chưa làm (cần NTP qua WiFi).

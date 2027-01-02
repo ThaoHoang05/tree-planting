@@ -124,7 +124,7 @@ static void applyConfig(JsonDocument& d) {
 }
 
 static bool readyToPump() {
-  return !pumpOn && soilOk && millis() >= STARTUP_DELAY_MS &&
+  return !pumpOn && soilOk && waterOk && millis() >= STARTUP_DELAY_MS &&
          millis() - lastRead < 5000 && (!everWatered || millis() - pumpStoppedAt >= soak);
 }
 

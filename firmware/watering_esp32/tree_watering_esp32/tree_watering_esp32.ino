@@ -1,32 +1,42 @@
 /*
-  He thong tuoi cay - Che do tuoi theo cam bien (ESP32-S3)
-  --------------------------------------------------------
-  Dau day:
-    Do am dat v1.2 : AOUT -> GPIO4   (VCC 3V3, GND)
-    Anh sang       : AO   -> GPIO5   (VCC 3V3, GND)
-    DHT11          : S    -> GPIO17  (+ 3V3, - GND)
-    Relay kenh 1   : IN1  -> GPIO38, VCC -> 3V3 ESP32
-                     JD-VCC + GND -> 5V va GND cua HW-131 (da rut jumper)
-    Bom            : 5V HW-131 -> COM, NO -> day do bom, day den bom -> GND HW-131
+  He thong tuoi cay - ESP32-S3 (theo board han 7x9 cm)
+  ----------------------------------------------------
+  Dau day tren board:
+    Do am dat v1.2   : S -> GPIO4   (+ 3V3, - GND)
+    Anh sang         : S -> GPIO5   (+ 3V3, - GND)
+    Mua              : S -> GPIO6   (+ 3V3, - GND)   [chan DO cua module mua]
+    Muc nuoc HW-038  : S -> GPIO7   (+ 3V3, - GND)
+    DHT11            : S -> GPIO17  (+ 3V3, - GND)
+    Relay            : IN1 -> GPIO18 (bom), IN2 -> GPIO8 (du phong), VCC -> 3V3
+                       JD-VCC + GND -> header "Vao 5V" (HW-131), jumper relay da rut
+    Bom              : cau dau COM/NO + cau dau Bom, diode 1N4007, tu 1000uF
+  Phan 5V bom va GND bom tach rieng khoi ESP32.
 
   Lenh go trong Serial Monitor (chon "Newline" o goc duoi):
-    auto  : che do tu dong theo cam bien (mac dinh)
+    auto  : tu dong theo cam bien (mac dinh)
     on    : bat bom thu cong (tu tat sau MAX_PUMP_MS)
     off   : tat bom, chuyen sang thu cong
     status: in trang thai hien tai
 
   Thu vien: "DHT sensor library" + "Adafruit Unified Sensor" (Adafruit)
-  Board: ESP32S3 Dev Module, Serial 115200
+  Board: ESP32S3 Dev Module, cong COM/UART, USB CDC On Boot = Disabled, Serial 115200
 */
 
 #include <DHT.h>
 
 // ================== CAU HINH ==================
-// --- Chan ---
-const int PIN_SOIL  = 4;
-const int PIN_LIGHT = 5;
-const int PIN_DHT   = 17;
-const int PIN_RELAY = 38;
+// --- Chan (khop voi board han) ---
+const int PIN_SOIL   = 4;
+const int PIN_LIGHT  = 5;
+const int PIN_RAIN   = 6;
+const int PIN_WATER  = 7;
+const int PIN_DHT    = 17;
+const int PIN_RELAY1 = 18;   // bom
+const int PIN_RELAY2 = 8;    // du phong (van / bom thu 2)
+
+// --- Bat / tat cam bien chua lap ---
+const bool USE_RAIN  = false;  // doi thanh true khi da cam cam bien mua
+const bool USE_WATER = true;   // HW-038 da co
 
 // --- Hieu chuan do am dat (do ngay 12/12/2026) ---
 const int SOIL_DRY = 2620;   // ngoai khong khi
@@ -36,11 +46,18 @@ const int SOIL_WET = 960;    // nhung nuoc toi vach
 const int SOIL_ON_PCT  = 35;   // duoi muc nay -> bat bom
 const int SOIL_OFF_PCT = 60;   // dat toi muc nay -> tat bom
 
+// --- Muc nuoc HW-038 (hieu chuan: ghi so khi ngap ~1 cm vach) ---
+const int WATER_LOW_RAW = 800;   // duoi muc nay = bon sap het -> chan bom (so tam)
+const int WATER_HYST    = 200;   // phai len WATER_LOW_RAW + 200 moi cho bom lai
+
+// --- Cam bien mua: chan DO xuong LOW khi uot (loai module thuong gap) ---
+const bool RAIN_ACTIVE_LOW = true;
+
 // --- An toan ---
-const unsigned long MAX_PUMP_MS  = 15000;   // bom chay toi da 15 giay moi lan
-const unsigned long SOAK_MS      = 60000;   // nghi 60 giay sau moi lan tuoi cho nuoc ngam
-const unsigned long STARTUP_DELAY_MS = 15000; // khong tu tuoi trong 15 giay dau sau khi khoi dong
-const int SOIL_RAW_MIN_OK = 500;            // ngoai khoang nay = cam bien loi / long day
+const unsigned long MAX_PUMP_MS      = 15000;  // bom chay toi da 15 giay moi lan
+const unsigned long SOAK_MS          = 60000;  // nghi 60 giay sau moi lan tuoi cho nuoc ngam
+const unsigned long STARTUP_DELAY_MS = 15000;  // khong tu tuoi trong 15 giay dau
+const int SOIL_RAW_MIN_OK = 500;               // ngoai khoang nay = cam bien loi / long day
 const int SOIL_RAW_MAX_OK = 3300;
 
 const unsigned long READ_INTERVAL_MS = 2000;
@@ -60,9 +77,11 @@ bool everWatered = false;
 unsigned long lastRead = 0;
 
 // Du lieu cam bien moi nhat
-int soilRaw = 0, soilPct = 0, lightRaw = 0, lightPct = 0;
+int soilRaw = 0, soilPct = 0, lightRaw = 0, lightPct = 0, waterRaw = 0;
 float temp = NAN, hum = NAN;
 bool soilOk = false;
+bool waterOk = true;
+bool raining = false;
 float soilOn = SOIL_ON_PCT, soilOff = SOIL_OFF_PCT;
 unsigned long pumpLimit = MAX_PUMP_MS, runLimit = MAX_PUMP_MS, soak = SOAK_MS;
 bool statusDirty = true;
@@ -75,7 +94,7 @@ void setPump(bool on, const char* reason) {
   pumpOn = on;
   pumpReason = reason;
   statusDirty = true;
-  digitalWrite(PIN_RELAY, on ? LOW : HIGH);
+  digitalWrite(PIN_RELAY1, on ? LOW : HIGH);
   if (on) {
     pumpStartedAt = millis();
     runLimit = pumpLimit;
@@ -98,37 +117,62 @@ int readAnalogAvg(int pin, int samples = 20) {
 }
 
 void readSensors() {
+  // Do am dat
   soilRaw = readAnalogAvg(PIN_SOIL);
   soilOk = (soilRaw >= SOIL_RAW_MIN_OK && soilRaw <= SOIL_RAW_MAX_OK);
   soilPct = constrain(map(soilRaw, SOIL_DRY, SOIL_WET, 0, 100), 0, 100);
 
+  // Anh sang
   lightRaw = readAnalogAvg(PIN_LIGHT);
   lightPct = map(lightRaw, 0, 4095, 0, 100);
   if (LIGHT_INVERT) lightPct = 100 - lightPct;
   lightPct = constrain(lightPct, 0, 100);
 
+  // DHT11
   temp = dht.readTemperature();
   hum  = dht.readHumidity();
+
+  // Muc nuoc (co tre de khong bat tat lien tuc quanh nguong)
+  if (USE_WATER) {
+    waterRaw = readAnalogAvg(PIN_WATER, 10);
+    if (waterOk && waterRaw < WATER_LOW_RAW) waterOk = false;
+    else if (!waterOk && waterRaw >= WATER_LOW_RAW + WATER_HYST) waterOk = true;
+  } else {
+    waterOk = true;
+  }
+
+  // Mua
+  if (USE_RAIN) {
+    int v = digitalRead(PIN_RAIN);
+    raining = RAIN_ACTIVE_LOW ? (v == LOW) : (v == HIGH);
+  } else {
+    raining = false;
+  }
 }
 
 // ---------- Logic tuoi ----------
 void controlPump() {
   unsigned long now = millis();
 
-  // An toan 1: bom chay qua lau -> tat (ap dung moi che do)
+  // An toan 1: bom chay qua lau -> tat (moi che do)
   if (pumpOn && now - pumpStartedAt >= runLimit) {
     setPump(false, "het thoi gian toi da");
+    return;
+  }
+
+  // An toan 2: het nuoc -> chan bom (moi che do)
+  if (!waterOk) {
+    setPump(false, "bon het nuoc");
     return;
   }
 
   if (!soilOk) setPump(false, "loi cam bien");
   if (mode != MODE_AUTO) return;
 
-  // Cho 15 giay sau khi khoi dong moi cho tu dong tuoi
-  // (de kip mo Serial Monitor va de USB on dinh truoc khi bom chay)
+  // Cho sau khoi dong de USB / Serial on dinh truoc khi bom chay
   if (now < STARTUP_DELAY_MS) return;
 
-  // An toan 2: cam bien loi -> khong tuoi
+  // An toan 3: cam bien dat loi -> khong tuoi
   if (!soilOk) {
     setPump(false, "cam bien do am dat loi");
     return;
@@ -138,16 +182,17 @@ void controlPump() {
     if (soilPct >= soilOff) setPump(false, "dat du am");
   } else {
     bool soaking = everWatered && (now - pumpStoppedAt < soak);
-    if (soilPct < soilOn && !soaking) setPump(true, "dat kho");
+    if (soilPct < soilOn && !soaking && !raining) setPump(true, "dat kho");
   }
 }
 
 // ---------- In trang thai ----------
 void printStatus() {
-  Serial.printf("[%s] Dat: %4d (%3d%%)%s | Anh sang: %3d%% | ",
+  Serial.printf("[%s] Dat: %4d (%3d%%)%s | Sang: %3d%% | ",
                 mode == MODE_AUTO ? "AUTO" : mode == MODE_MANUAL ? "TAY " : "LICH",
-                soilRaw, soilPct, soilOk ? "" : " LOI",
-                lightPct);
+                soilRaw, soilPct, soilOk ? "" : " LOI", lightPct);
+  if (USE_WATER) Serial.printf("Nuoc: %4d %s | ", waterRaw, waterOk ? "OK" : "HET");
+  if (USE_RAIN)  Serial.printf("Mua: %s | ", raining ? "CO" : "khong");
   if (isnan(temp) || isnan(hum)) Serial.print("DHT11: loi | ");
   else Serial.printf("%.1f C, %.0f%% | ", temp, hum);
 
@@ -173,7 +218,8 @@ void handleSerial() {
     Serial.println("=> Che do TU DONG theo cam bien");
   } else if (cmd == "on") {
     mode = MODE_MANUAL;
-    setPump(true, "lenh thu cong");
+    if (!waterOk) Serial.println("=> Khong bat duoc: bon het nuoc");
+    else setPump(true, "lenh thu cong");
   } else if (cmd == "off") {
     mode = MODE_MANUAL;
     setPump(false, "lenh thu cong");
@@ -192,8 +238,13 @@ void pollNetwork() {}
 #endif
 
 void setup() {
-  digitalWrite(PIN_RELAY, HIGH);   // dat HIGH truoc de bom khong chay luc khoi dong
-  pinMode(PIN_RELAY, OUTPUT);
+  // Dat HIGH truoc khi bat OUTPUT de relay khong dong luc khoi dong
+  digitalWrite(PIN_RELAY1, HIGH);
+  pinMode(PIN_RELAY1, OUTPUT);
+  digitalWrite(PIN_RELAY2, HIGH);
+  pinMode(PIN_RELAY2, OUTPUT);
+
+  pinMode(PIN_RAIN, INPUT_PULLUP);
 
   Serial.begin(115200);
   delay(1000);
@@ -204,9 +255,10 @@ void setup() {
   startNetwork();
 
   Serial.println();
-  Serial.println("=== He thong tuoi cay - che do cam bien ===");
+  Serial.println("=== He thong tuoi cay - board han ===");
   Serial.printf("Bat bom khi dat < %d%%, tat khi >= %d%%, toi da %lus/lan, nghi %lus\n",
                 SOIL_ON_PCT, SOIL_OFF_PCT, MAX_PUMP_MS / 1000, SOAK_MS / 1000);
+  Serial.printf("Muc nuoc: %s | Mua: %s\n", USE_WATER ? "bat" : "tat", USE_RAIN ? "bat" : "tat");
   Serial.println("Lenh: auto | on | off | status");
 }
 
@@ -214,7 +266,7 @@ void loop() {
   pollNetwork();
   handleSerial();
 
-  // Kiem tra an toan thoi gian bom lien tuc, khong cho het chu ky doc cam bien
+  // Kiem tra thoi gian bom lien tuc, khong cho het chu ky doc cam bien
   if (pumpOn && millis() - pumpStartedAt >= runLimit) {
     setPump(false, "het thoi gian toi da");
   }
