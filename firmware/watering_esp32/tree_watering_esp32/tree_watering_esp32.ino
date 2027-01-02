@@ -67,7 +67,7 @@ const bool LIGHT_INVERT = true;
 #define DHT_TYPE DHT11
 DHT dht(PIN_DHT, DHT_TYPE);
 
-enum Mode { MODE_AUTO, MODE_MANUAL };
+enum Mode { MODE_AUTO, MODE_MANUAL, MODE_SCHEDULE };
 Mode mode = MODE_AUTO;
 
 bool pumpOn = false;
@@ -80,16 +80,32 @@ unsigned long lastRead = 0;
 int soilRaw = 0, soilPct = 0, lightRaw = 0, lightPct = 0, waterRaw = 0;
 float temp = NAN, hum = NAN;
 bool soilOk = false;
+<<<<<<< HEAD
 bool waterOk = true;
 bool raining = false;
+=======
+float soilOn = SOIL_ON_PCT, soilOff = SOIL_OFF_PCT;
+unsigned long pumpLimit = MAX_PUMP_MS, runLimit = MAX_PUMP_MS, soak = SOAK_MS;
+bool statusDirty = true;
+const char* pumpReason = "startup";
+int64_t lastWatered = 0;
+>>>>>>> d1e759c7ccb65f9e2d436799ed8c09f7dc4edd9dc50f7489840263368441e3a3
 
 // ---------- Relay (kich muc THAP) ----------
 void setPump(bool on, const char* reason) {
   if (on == pumpOn) return;
   pumpOn = on;
+<<<<<<< HEAD
   digitalWrite(PIN_RELAY1, on ? LOW : HIGH);
+=======
+  pumpReason = reason;
+  statusDirty = true;
+  digitalWrite(PIN_RELAY, on ? LOW : HIGH);
+>>>>>>> d1e759c7ccb65f9e2d436799ed8c09f7dc4edd9dc50f7489840263368441e3a3
   if (on) {
     pumpStartedAt = millis();
+    runLimit = pumpLimit;
+    lastWatered = time(nullptr) > 1700000000 ? time(nullptr) : 0;
   } else {
     pumpStoppedAt = millis();
     everWatered = true;
@@ -145,18 +161,27 @@ void readSensors() {
 void controlPump() {
   unsigned long now = millis();
 
+<<<<<<< HEAD
   // An toan 1: bom chay qua lau -> tat (moi che do)
   if (pumpOn && now - pumpStartedAt >= MAX_PUMP_MS) {
+=======
+  // An toan 1: bom chay qua lau -> tat (ap dung moi che do)
+  if (pumpOn && now - pumpStartedAt >= runLimit) {
+>>>>>>> d1e759c7ccb65f9e2d436799ed8c09f7dc4edd9dc50f7489840263368441e3a3
     setPump(false, "het thoi gian toi da");
     return;
   }
 
+<<<<<<< HEAD
   // An toan 2: het nuoc -> chan bom (moi che do)
   if (!waterOk) {
     setPump(false, "bon het nuoc");
     return;
   }
 
+=======
+  if (!soilOk) setPump(false, "loi cam bien");
+>>>>>>> d1e759c7ccb65f9e2d436799ed8c09f7dc4edd9dc50f7489840263368441e3a3
   if (mode != MODE_AUTO) return;
 
   // Cho sau khoi dong de USB / Serial on dinh truoc khi bom chay
@@ -169,27 +194,39 @@ void controlPump() {
   }
 
   if (pumpOn) {
-    if (soilPct >= SOIL_OFF_PCT) setPump(false, "dat du am");
+    if (soilPct >= soilOff) setPump(false, "dat du am");
   } else {
+<<<<<<< HEAD
     bool soaking = everWatered && (now - pumpStoppedAt < SOAK_MS);
     if (soilPct < SOIL_ON_PCT && !soaking && !raining) setPump(true, "dat kho");
+=======
+    bool soaking = everWatered && (now - pumpStoppedAt < soak);
+    if (soilPct < soilOn && !soaking) setPump(true, "dat kho");
+>>>>>>> d1e759c7ccb65f9e2d436799ed8c09f7dc4edd9dc50f7489840263368441e3a3
   }
 }
 
 // ---------- In trang thai ----------
 void printStatus() {
+<<<<<<< HEAD
   Serial.printf("[%s] Dat: %4d (%3d%%)%s | Sang: %3d%% | ",
                 mode == MODE_AUTO ? "AUTO" : "TAY ",
                 soilRaw, soilPct, soilOk ? "" : " LOI", lightPct);
   if (USE_WATER) Serial.printf("Nuoc: %4d %s | ", waterRaw, waterOk ? "OK" : "HET");
   if (USE_RAIN)  Serial.printf("Mua: %s | ", raining ? "CO" : "khong");
+=======
+  Serial.printf("[%s] Dat: %4d (%3d%%)%s | Anh sang: %3d%% | ",
+                mode == MODE_AUTO ? "AUTO" : mode == MODE_MANUAL ? "TAY " : "LICH",
+                soilRaw, soilPct, soilOk ? "" : " LOI",
+                lightPct);
+>>>>>>> d1e759c7ccb65f9e2d436799ed8c09f7dc4edd9dc50f7489840263368441e3a3
   if (isnan(temp) || isnan(hum)) Serial.print("DHT11: loi | ");
   else Serial.printf("%.1f C, %.0f%% | ", temp, hum);
 
   if (pumpOn) {
     Serial.printf("Bom: BAT (%lus)\n", (millis() - pumpStartedAt) / 1000);
-  } else if (mode == MODE_AUTO && everWatered && millis() - pumpStoppedAt < SOAK_MS) {
-    Serial.printf("Bom: tat, cho ngam %lus\n", (SOAK_MS - (millis() - pumpStoppedAt)) / 1000);
+  } else if (mode == MODE_AUTO && everWatered && millis() - pumpStoppedAt < soak) {
+    Serial.printf("Bom: tat, cho ngam %lus\n", (soak - (millis() - pumpStoppedAt)) / 1000);
   } else {
     Serial.println("Bom: tat");
   }
@@ -199,6 +236,7 @@ void printStatus() {
 void handleSerial() {
   if (!Serial.available()) return;
   String cmd = Serial.readStringUntil('\n');
+  statusDirty = true;
   cmd.trim();
   cmd.toLowerCase();
 
@@ -219,6 +257,13 @@ void handleSerial() {
   }
 }
 
+#if __has_include("secrets.h") && __has_include("mqtt_local.h")
+#include "irrigation_mqtt.h"
+#else
+void startNetwork() { Serial.println("MQTT disabled: missing secrets.h or mqtt_local.h"); }
+void pollNetwork() {}
+#endif
+
 void setup() {
   // Dat HIGH truoc khi bat OUTPUT de relay khong dong luc khoi dong
   digitalWrite(PIN_RELAY1, HIGH);
@@ -233,6 +278,8 @@ void setup() {
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
   dht.begin();
+  Serial.setTimeout(20);
+  startNetwork();
 
   Serial.println();
   Serial.println("=== He thong tuoi cay - board han ===");
@@ -243,10 +290,16 @@ void setup() {
 }
 
 void loop() {
+  pollNetwork();
   handleSerial();
 
+<<<<<<< HEAD
   // Kiem tra thoi gian bom lien tuc, khong cho het chu ky doc cam bien
   if (pumpOn && millis() - pumpStartedAt >= MAX_PUMP_MS) {
+=======
+  // Kiem tra an toan thoi gian bom lien tuc, khong cho het chu ky doc cam bien
+  if (pumpOn && millis() - pumpStartedAt >= runLimit) {
+>>>>>>> d1e759c7ccb65f9e2d436799ed8c09f7dc4edd9dc50f7489840263368441e3a3
     setPump(false, "het thoi gian toi da");
   }
 

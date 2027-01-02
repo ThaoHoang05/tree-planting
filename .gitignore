@@ -16,3 +16,7 @@ venv/
 # OS / Editor
 .DS_Store
 Thumbs.db
+
+# Local MQTT credentials and broker state
+/mqtt/private/
+**/mqtt_local.h
