@@ -1,25 +1,38 @@
 # CLAUDE.md — Hệ thống tưới cây công nghiệp thông minh
 
-Project môn học của nhóm 3 người: mô hình tưới tự động cho cây công nghiệp (cà phê / hồ tiêu) dùng ESP32-S3, web dashboard tự làm và 3 tính năng AI. Hạn nộp dự kiến **25–26/12/2026** (chưa chốt với giảng viên).
+Đồ án nhóm 3 người dùng ESP32-S3, MQTT, web dashboard và 3 tính năng AI. Cây trong bảng AI là cây của từng bộ dữ liệu tham khảo. Nhóm chưa chốt cây trồng cho mô hình thực tế.
+
+Hạn nộp dự kiến **25–26/12/2026** (chưa chốt với giảng viên).
 
 Kế hoạch chi tiết: https://claude.ai/artifact/1ExnksNJ5cgjhiM5YweDzo
 
-## Cấu trúc thư mục
+## Cấu trúc thư mục dự kiến
 
-```
-tuoi-cay-thong-minh/
+```text
+tree-planting/
 ├── firmware/
-│   ├── tuoi_cay_esp32/          # chương trình chính (Arduino)
-│   │   ├── tuoi_cay_esp32.ino   # setup()/loop()
-│   │   ├── config.h             # chân GPIO, hiệu chuẩn, ngưỡng (dự kiến tách)
-│   │   └── secrets.h            # WiFi, khóa Firebase — KHÔNG commit
-│   └── tests/                   # sketch thử từng phần, mỗi sketch 1 thư mục trùng tên
-├── web/                         # web dashboard HTML/JS + Firebase
-├── ai/                          # Python: dự đoán lượng nước, phát hiện bất thường
-├── ai-benh-la/                  # mô hình nhận diện bệnh lá (TensorFlow.js)
-├── hardware/                    # sơ đồ đấu nối, ảnh mạch, linh kiện
-└── docs/                        # báo cáo, slide
+│   ├── tree_watering_esp32/
+│   └── tests/
+├── backend/
+│   ├── main.py
+│   ├── database.py
+│   ├── mqtt_service.py
+│   └── requirements.txt
+├── frontend/
+│   ├── index.html
+│   ├── css/
+│   └── js/
+├── ai/
+├── mqtt/
+├── hardware/
+├── docs/
+├── .gitignore
+├── CLAUDE.md
+├── README.md
+└── LICENSE
 ```
+
+Sketch chính hiện nằm tại `firmware/watering_esp32/tree_watering_esp32/tree_watering_esp32.ino`. Không commit `secrets.h` chứa thông tin kết nối WiFi và MQTT.
 
 Quy tắc Arduino: file `.ino` phải nằm trong thư mục trùng tên. Tên file/thư mục: chữ thường, gạch dưới, không dấu, không khoảng trắng.
 
@@ -65,7 +78,7 @@ Board: **ESP32-S3 DevKitC N16R8** (2 cổng USB-C). Dùng **cổng COM/UART (chi
 ### Chế độ tưới
 1. Hẹn giờ — chưa làm (cần NTP qua WiFi).
 2. Cảm biến — **xong**.
-3. Thủ công — **xong** qua Serial (`on`, `off`, `auto`, `status`); sau này nhận lệnh từ Firebase.
+3. Thủ công — **xong** qua Serial (`on`, `off`, `auto`, `status`); sau này nhận lệnh qua MQTT.
 4. AI tự quyết — chưa làm.
 
 Mọi chế độ: chặn bơm khi bồn hết nước (khi có cảm biến mực nước); mất WiFi → tự về chế độ cảm biến.
@@ -76,12 +89,21 @@ Mọi chế độ: chặn bơm khi bồn hết nước (khi có cảm biến m�
 - Gom các con số cần chỉnh vào phần CẤU HÌNH đầu file (sau này là `config.h`).
 - Tính năng mới thử trong `firmware/tests/` trước, chạy ổn mới gộp vào chương trình chính.
 
-## Cloud, web, AI (chưa làm)
-- **Firebase Realtime Database**: ESP32 gửi số liệu mỗi 5 phút, đọc lệnh bơm/chế độ. Cần chạy trước **16/12** để thu dữ liệu cho AI.
-- **Open-Meteo API** (miễn phí, không key): dự báo mưa + ET0.
-- **AI 1 – lượng nước**: ET0 × Kc (cà phê ≈ 0,9–1,05, FAO-56) − mưa dự báo; thêm hồi quy / Random Forest (scikit-learn) học tốc độ khô đất.
-- **AI 2 – bất thường**: luật (bơm chạy mà độ ẩm không tăng, cảm biến đứng yên/nhảy) + Isolation Forest.
-- **AI 3 – bệnh lá**: ảnh lá cà phê (Kaggle) → Teachable Machine / Edge Impulse → TensorFlow.js chạy trên web.
+## MQTT, backend và web (dự kiến)
+
+- ESP32 gửi số liệu cảm biến qua MQTT mỗi 5 phút, nhận lệnh điều khiển và báo trạng thái bơm.
+- Backend Python lưu lịch sử vào cơ sở dữ liệu và cung cấp API cho dashboard theo dõi, điều khiển và xem khuyến nghị tưới.
+- Open-Meteo cung cấp dự báo mưa và ET0 để hỗ trợ tính nhu cầu nước.
+
+## AI và bộ dữ liệu tham khảo
+
+| Tính năng | Cây trong bộ dữ liệu | Quốc gia và nguồn | Mục tiêu |
+| --- | --- | --- | --- |
+| AI 1 – Dự đoán nhu cầu tưới | Lúa | Indonesia · [Smart Drip Irrigation System](https://data.mendeley.com/datasets/6tgywdm28j/1) | Dự đoán khi nào cần tưới từ độ ẩm đất, nhiệt độ, độ ẩm không khí và ánh sáng. |
+| AI 2 – Phát hiện bất thường | Khoai môn (Keladi) và hoa nhài (Jasmine) | Malaysia · [IoT-based Smart Irrigation Dataset](https://data.mendeley.com/datasets/8h6s8y3gz2/1) | Phát hiện số đo bất thường hoặc độ ẩm đất không tăng sau khi tưới. |
+| AI 3 – Tối ưu tưới theo giai đoạn sinh trưởng | Lúa | Indonesia · [Smart Drip Irrigation System](https://data.mendeley.com/datasets/6tgywdm28j/1) | Điều chỉnh ngưỡng và tần suất tưới theo giai đoạn phát triển của cây lúa. |
+
+Trước khi huấn luyện, kiểm tra các cột về tuổi cây, giai đoạn sinh trưởng, trạng thái bơm và lượng nước thực đo. Nếu chỉ có nhãn bật/tắt bơm thì chưa thể suy ra số lít cần tưới. Hiệu chuẩn cảm biến và kiểm chứng khuyến nghị trên cây trồng thực tế trước khi cho AI điều khiển bơm.
 
 ## Lỗi đã gặp và cách xử lý
 - `Could not open COMx` / error 31 / `Write timeout`: ESP32 reset liên tục do sụt áp hoặc nhiễu bơm, hoặc cổng USB gốc nhảy số COM. Xử lý: tắt HW-131 khi nạp, đóng Serial Monitor, dùng cổng COM/UART; nếu kẹt: giữ BOOT khi cắm cáp.
@@ -91,8 +113,8 @@ Mọi chế độ: chặn bơm khi bồn hết nước (khi có cảm biến m�
 
 ## Việc tiếp theo
 - [ ] Chốt hạn nộp với giảng viên
-- [ ] WiFi + Firebase, gửi dữ liệu mỗi 5 phút
+- [ ] WiFi + MQTT, gửi dữ liệu mỗi 5 phút
 - [ ] Chế độ hẹn giờ (NTP)
 - [ ] Mua: tua vít, tụ, diode, cảm biến mưa, mực nước, board đồng, chậu/đất/cây
-- [ ] Tách code thành `config.h`, `sensors`, `pump`, `cloud`
+- [ ] Tách code thành `config.h`, `sensors`, `pump`, `mqtt_client`
 - [ ] Web dashboard + 3 tính năng AI
