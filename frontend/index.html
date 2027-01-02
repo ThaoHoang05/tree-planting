@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GreenFlow — Hệ thống tưới cây thông minh</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- ================== MÀN HÌNH ĐĂNG NHẬP ================== -->
+  <section id="login-view" class="login-view" aria-label="Đăng nhập">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="login-title">GreenFlow</h1>
+          <p class="login-subtitle">Hệ thống tưới cây thông minh · ESP32-S3</p>
+        </div>
+      </div>
+
+      <div id="login-error" class="alert alert-error hidden" role="alert"></div>
+
+      <form id="login-form" class="login-form" autocomplete="on">
+        <div class="form-group">
+          <label for="login-email">Email</label>
+          <input
+            id="login-email"
+            type="email"
+            name="email"
+            placeholder="ten@example.com"
+            required
+            autocomplete="email"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Mật khẩu</label>
+          <div class="password-wrap">
+            <input
+              id="login-password"
+              type="password"
+              name="password"
+              placeholder="Nhập mật khẩu"
+              required
+              autocomplete="current-password"
+            />
+            <button type="button" id="toggle-password" class="icon-btn-inline" aria-label="Hiện/ẩn mật khẩu" title="Hiện/ẩn mật khẩu">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="login-submit" class="btn btn-primary btn-block">
+          Đăng nhập
+        </button>
+      </form>
+
+      <div class="login-divider"><span>hoặc</span></div>
+
+      <button type="button" id="enter-demo-btn" class="btn btn-outline btn-block">
+        Xem thử chế độ Demo (dữ liệu mô phỏng)
+      </button>
+
+      <div class="login-footer">
+        <button type="button" id="open-login-settings" class="text-btn">
+          Cấu hình máy chủ API &amp; Supabase
+        </button>
+        <button type="button" id="toggle-token-login" class="text-btn">
+          Dùng Access Token
+        </button>
+      </div>
+
+      <form id="token-form" class="token-form hidden">
+        <div class="form-group">
+          <label for="token-input">Supabase Access Token (Bearer)</label>
+          <textarea
+            id="token-input"
+            rows="3"
+            placeholder="Dán access_token lấy từ backend/login.py"
+          ></textarea>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-block">
+          Vào bằng Token
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================== GIAO DIỆN CHÍNH ================== -->
+  <div id="app-view" class="app-view hidden">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="brand">
+          <div class="brand-mark brand-mark-sm" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name">GreenFlow</div>
+            <div class="brand-meta">
+              <span id="device-id-label">esp32-01</span>
+              <span id="demo-pill" class="badge badge-demo hidden">Demo</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-status">
+          <div class="status-chip" id="esp-status-chip" title="Trạng thái thiết bị ESP32">
+            <span class="dot" id="esp-status-dot"></span>
+            <span id="esp-status-text">Đang kiểm tra…</span>
+          </div>
+          <div class="status-chip status-chip-muted" id="mqtt-status-chip" title="Kết nối MQTT Broker">
+            <span class="dot" id="mqtt-status-dot"></span>
+            <span id="mqtt-status-text">MQTT —</span>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" id="refresh-btn" class="icon-btn" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+              <path d="M21 3v5h-5" />
+            </svg>
+          </button>
+          <button type="button" id="open-settings-btn" class="icon-btn" title="Cấu hình kết nối" aria-label="Cấu hình kết nối">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+            </svg>
+          </button>
+          <div class="user-menu">
+            <span id="user-email-label" class="user-email">—</span>
+            <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <!-- Banner cảnh báo / lỗi kết nối -->
+      <div id="global-banner" class="alert alert-warning hidden" role="status"></div>
+
+      <!-- Khuyến nghị & trạng thái cập nhật -->
+      <section class="summary-bar">
+        <div class="recommendation-box">
+          <div class="rec-icon" id="rec-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+            </svg>
+          </div>
+          <div>
+            <div class="rec-title" id="rec-title">Đang tải khuyến nghị tưới…</div>
+            <div class="rec-desc" id="rec-desc">Cập nhật theo số đo cảm biến mới nhất và ngưỡng an toàn.</div>
+          </div>
+        </div>
+        <div class="summary-meta">
+          <div id="last-updated-label">Đo gần nhất: —</div>
+          <div id="alert-tags" class="alert-tags"></div>
+        </div>
+      </section>
+
+      <!-- Hàng 1: 4 thẻ cảm biến chính -->
+      <section class="sensor-grid" aria-label="Thông số cảm biến">
+        <!-- Nhiệt độ (DHT11) -->
+        <article class="card metric-card">
+          <div class="metric-head">
+            <span class="metric-label">Nhiệt độ gần cây</span>
+            <span class="metric-icon icon-green" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" />
+              </svg>
+            </span>
+          </div>
+          <div class="metric-value">
+            <span id="val-temp">—</span><span class="metric-unit">°C</span>
+          </div>
+          <div class="metric-sub">
+            <span id="badge-dht" class="badge badge-neutral">DHT11</span>
+            <span>Độ ẩm không khí: <strong id="val-hum">—%</strong></span>
+          </div>
+        </article>
+
+        <!-- Độ ẩm đất -->
+        <article class="card metric-card">
+          <div class="metric-head">
+            <span class="metric-label">Độ ẩm đất</span>
+            <span class="metric-icon icon-green" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+              </svg>
+            </span>
+          </div>
+          <div class="metric-value">
+            <span id="val-soil">—</span><span class="metric-unit">%</span>
+          </div>
+          <div class="gauge" aria-label="Thước đo độ ẩm đất">
+            <div class="gauge-fill" id="soil-gauge-fill" style="width: 0%"></div>
+            <div class="gauge-marker marker-on" id="soil-marker-on" title="Ngưỡng bật bơm"></div>
+            <div class="gauge-marker marker-off" id="soil-marker-off" title="Ngưỡng tắt bơm"></div>
+          </div>
+          <div class="metric-sub">
+            <span id="badge-soil" class="badge badge-neutral">Chưa đo</span>
+            <span id="val-soil-raw">Raw: —</span>
+          </div>
+        </article>
+
+        <!-- Ánh sáng -->
+        <article class="card metric-card">
+          <div class="metric-head">
+            <span class="metric-label">Ánh sáng</span>
+            <span class="metric-icon icon-green" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+            </span>
+          </div>
+          <div class="metric-value">
+            <span id="val-light">—</span><span class="metric-unit">%</span>
+          </div>
+          <div class="gauge" aria-label="Mức ánh sáng">
+            <div class="gauge-fill gauge-light" id="light-gauge-fill" style="width: 0%"></div>
+          </div>
+          <div class="metric-sub">
+            <span id="badge-light" class="badge badge-neutral">—</span>
+            <span id="val-light-raw">Raw: —</span>
+          </div>
+        </article>
+
+        <!-- Mức nước trong bình -->
+        <article class="card metric-card">
+          <div class="metric-head">
+            <span class="metric-label">Mức nước bình tưới</span>
+            <span class="metric-icon icon-green" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 4h14v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4Z" />
+                <path d="M5 11c2.5-1.5 5 1.5 7 0s4.5 1.5 7 0" />
+              </svg>
+            </span>
+          </div>
+          <div class="tank-row">
+            <div class="tank-visual" id="tank-visual" aria-hidden="true">
+              <div class="tank-water" id="tank-water"></div>
+            </div>
+            <div class="tank-info">
+              <div class="tank-status" id="val-water-status">—</div>
+              <div class="tank-note" id="val-water-note">Cảm biến mực nước</div>
+              <div class="rain-line">
+                Mưa: <strong id="val-rain">Chưa lắp</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Hàng 2: Điều khiển tưới & Dự báo thời tiết -->
+      <section class="main-grid">
+        <!-- Điều khiển bơm & chế độ tưới -->
+        <article class="card control-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Chế độ &amp; Điều khiển tưới</h2>
+              <p class="card-subtitle" id="sync-status-text">Phiên bản cấu hình: —</p>
+            </div>
+            <span id="pump-pill" class="pump-pill pump-off">
+              <span class="dot"></span>
+              <span id="pump-pill-text">Bơm tắt</span>
+            </span>
+          </div>
+
+          <!-- Chọn 2 chế độ chính -->
+          <div class="mode-switch" role="tablist" aria-label="Chọn chế độ tưới">
+            <button
+              type="button"
+              id="mode-auto-btn"
+              class="mode-btn active"
+              role="tab"
+              aria-selected="true"
+              data-mode="auto"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+              <div>
+                <div class="mode-btn-title">Tưới tự động</div>
+                <div class="mode-btn-sub">Theo ngưỡng độ ẩm đất</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              id="mode-manual-btn"
+              class="mode-btn"
+              role="tab"
+              aria-selected="false"
+              data-mode="manual"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" />
+                <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" />
+                <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" />
+                <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+              </svg>
+              <div>
+                <div class="mode-btn-title">Tưới thủ công</div>
+                <div class="mode-btn-sub">Bật / tắt bơm trực tiếp</div>
+              </div>
+            </button>
+          </div>
+
+          <!-- Nội dung chế độ TỰ ĐỘNG -->
+          <div id="panel-auto" class="mode-panel">
+            <p class="panel-hint">
+              Hệ thống tự động bật bơm khi độ ẩm đất giảm dưới <strong>ngưỡng bật</strong> và dừng khi đạt <strong>ngưỡng tắt</strong> (tự bảo vệ khi cạn nước hoặc cảm biến lỗi).
+            </p>
+            <form id="auto-config-form" class="config-grid">
+              <div class="form-group">
+                <label for="cfg-soil-on">Ngưỡng bật bơm (%)</label>
+                <input id="cfg-soil-on" type="number" min="0" max="99" step="1" required />
+              </div>
+              <div class="form-group">
+                <label for="cfg-soil-off">Ngưỡng tắt bơm (%)</label>
+                <input id="cfg-soil-off" type="number" min="1" max="100" step="1" required />
+              </div>
+              <div class="form-group">
+                <label for="cfg-max-pump">Chạy tối đa (giây)</label>
+                <input id="cfg-max-pump" type="number" min="1" max="15" step="1" required />
+              </div>
+              <div class="form-group">
+                <label for="cfg-soak">Nghỉ ngấm nước (giây)</label>
+                <input id="cfg-soak" type="number" min="60" max="86400" step="1" required />
+              </div>
+              <div class="config-actions">
+                <button type="submit" id="save-auto-btn" class="btn btn-primary">
+                  Lưu ngưỡng tự động
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Nội dung chế độ THỦ CÔNG -->
+          <div id="panel-manual" class="mode-panel hidden">
+            <p class="panel-hint" id="manual-hint">
+              Điều khiển bật/tắt máy bơm trực tiếp. Mỗi lần tưới tự ngắt theo thời lượng an toàn đã chọn.
+            </p>
+
+            <div class="manual-duration">
+              <div class="duration-header">
+                <label for="manual-duration-range">Thời lượng tưới mỗi lần</label>
+                <strong id="manual-duration-val">5 giây</strong>
+              </div>
+              <input id="manual-duration-range" type="range" min="1" max="15" value="5" />
+              <div class="duration-ticks">
+                <span>1s</span>
+                <span>5s</span>
+                <span>10s</span>
+                <span>15s (tối đa)</span>
+              </div>
+            </div>
+
+            <div class="manual-buttons">
+              <button type="button" id="pump-on-btn" class="btn btn-primary btn-lg">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2v10" />
+                  <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+                </svg>
+                Bật bơm
+              </button>
+              <button type="button" id="pump-off-btn" class="btn btn-danger-outline btn-lg">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+                Tắt bơm
+              </button>
+            </div>
+
+            <div id="manual-warning" class="alert alert-warning hidden"></div>
+          </div>
+
+          <div class="device-foot">
+            <span>Lần tưới gần nhất: <strong id="last-watered-label">—</strong></span>
+            <span>Lý do thiết bị: <strong id="device-reason-label">—</strong></span>
+          </div>
+        </article>
+
+        <!-- Dự báo thời tiết (Open-Meteo API) -->
+        <article class="card weather-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Dự báo thời tiết</h2>
+              <p class="card-subtitle" id="weather-source-label">Nguồn: Open-Meteo API</p>
+            </div>
+            <select id="weather-location" class="select-sm" aria-label="Chọn khu vực thời tiết">
+              <option value="10.8231,106.6297">TP. Hồ Chí Minh</option>
+              <option value="21.0285,105.8542">Hà Nội</option>
+              <option value="10.0452,105.7469">Cần Thơ</option>
+              <option value="16.0544,108.2022">Đà Nẵng</option>
+              <option value="11.9404,108.4583">Đà Lạt</option>
+            </select>
+          </div>
+
+          <div id="weather-content" class="weather-content">
+            <div class="weather-current">
+              <div class="weather-icon-big" id="weather-now-icon" aria-hidden="true"></div>
+              <div>
+                <div class="weather-temp" id="weather-now-temp">—°C</div>
+                <div class="weather-desc" id="weather-now-desc">Đang tải dữ liệu…</div>
+              </div>
+              <div class="weather-now-extra">
+                <div>Ẩm: <strong id="weather-now-hum">—%</strong></div>
+                <div>Gió: <strong id="weather-now-wind">— km/h</strong></div>
+              </div>
+            </div>
+
+            <div class="forecast-list" id="forecast-list">
+              <div class="empty-state">Đang tải dự báo 3 ngày…</div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Hàng 3: Biểu đồ lịch sử & Nhật ký lệnh -->
+      <section class="bottom-grid">
+        <article class="card chart-card">
+          <div class="card-header chart-header">
+            <div>
+              <h2 class="card-title">Biểu đồ lịch sử</h2>
+              <p class="card-subtitle" id="chart-subtitle">Số đo cảm biến theo thời gian</p>
+            </div>
+            <div class="chart-controls">
+              <div class="seg-tabs" role="tablist" aria-label="Loại dữ liệu biểu đồ">
+                <button type="button" class="seg-tab active" data-chart="soil">Độ ẩm đất</button>
+                <button type="button" class="seg-tab" data-chart="env">Nhiệt độ &amp; Ẩm KK</button>
+                <button type="button" class="seg-tab" data-chart="light">Ánh sáng</button>
+              </div>
+              <select id="history-limit" class="select-sm" aria-label="Số mẫu hiển thị">
+                <option value="12">12 mẫu</option>
+                <option value="48" selected>48 mẫu</option>
+                <option value="288">288 mẫu</option>
+              </select>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="history-chart" aria-label="Biểu đồ lịch sử cảm biến"></canvas>
+            <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+            <div id="chart-empty" class="empty-state hidden">Chưa có dữ liệu lịch sử để vẽ biểu đồ.</div>
+          </div>
+          <div class="chart-legend" id="chart-legend"></div>
+        </article>
+
+        <article class="card commands-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Nhật ký lệnh bơm</h2>
+              <p class="card-subtitle">Theo dõi trạng thái xác nhận từ ESP32</p>
+            </div>
+          </div>
+          <ul id="commands-list" class="commands-list">
+            <li class="empty-state">Chưa có lệnh điều khiển nào.</li>
+          </ul>
+        </article>
+      </section>
+    </main>
+
+    <footer class="footer container">
+      <span>GreenFlow · Đồ án Hệ thống tưới cây công nghiệp thông minh</span>
+      <span id="footer-mode-info">Tự làm mới mỗi 10 giây</span>
+    </footer>
+  </div>
+
+  <!-- ================== MODAL CẤU HÌNH MÁY CHỦ ================== -->
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-backdrop" id="settings-backdrop"></div>
+    <div class="modal-card">
+      <div class="card-header">
+        <div>
+          <h2 id="settings-title" class="card-title">Cấu hình kết nối</h2>
+          <p class="card-subtitle">Lưu cục bộ trên trình duyệt (localStorage)</p>
+        </div>
+        <button type="button" id="close-settings-btn" class="icon-btn" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="settings-form" class="settings-form">
+        <div class="form-group">
+          <label for="set-api-base">Địa chỉ Backend API</label>
+          <input id="set-api-base" type="url" placeholder="http://127.0.0.1:8000" required />
+        </div>
+        <div class="form-group">
+          <label for="set-supabase-url">Supabase Project URL</label>
+          <input id="set-supabase-url" type="url" placeholder="https://PROJECT.supabase.co" />
+        </div>
+        <div class="form-group">
+          <label for="set-supabase-key">Supabase Publishable Key (anon/publishable)</label>
+          <input id="set-supabase-key" type="text" placeholder="sb_publishable_..." />
+        </div>
+        <p class="form-note">
+          Không bao giờ nhập <code>DATABASE_URL</code> hoặc mật khẩu MQTT vào trình duyệt.
+        </p>
+        <div class="modal-actions">
+          <button type="button" id="reset-settings-btn" class="btn btn-ghost">Đặt lại mặc định</button>
+          <button type="submit" class="btn btn-primary">Lưu cấu hình</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast thông báo -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/mock.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
