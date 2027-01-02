@@ -36,8 +36,8 @@ python mqtt/local.py --lan 192.168.1.20
 ```
 
 3. Broker vẫn phục vụ backend tại 127.0.0.1 và mở TLS cổng 8883 trên đúng IP LAN đã chọn. Nếu Windows Firewall hỏi, chỉ cho phép mạng riêng tin cậy. Không chuyển tiếp cổng trên router.
-4. Trong firmware/watering_esp32/tree_watering_esp32, script tạo mqtt_local.h chứa tài khoản board và chứng chỉ. Sao chép secrets.example.h thành secrets.h nếu chưa có, điền WIFI_SSID và WIFI_PASSWORD. Không chia sẻ hai file này, backend/.env hay mqtt/private. Khi đổi IP, tạo lại header với --lan và nạp lại firmware. Chứng chỉ có hạn một năm.
-5. Arduino IDE dùng ESP32S3 Dev Module, Arduino-ESP32 3.x, ArduinoJson 7, DHT sensor library, Adafruit Unified Sensor. Mở tree_watering_esp32.ino, ngắt nguồn cấp bơm rồi mới nạp. Thiếu một trong hai header cấu hình, firmware chạy offline.
+4. Trong firmware/watering_esp32/tree_watering_esp32, script tạo mqtt_local.h chứa tài khoản board và chứng chỉ. WiFi không nằm trong code: sau khi nạp, nối điện thoại vào mạng TuoiCay-XXXX để nhập, xem [hướng dẫn](../docs/thong_so_nguoi_dung.md). Không chia sẻ mqtt_local.h, backend/.env hay mqtt/private. Khi đổi IP, tạo lại header với --lan và nạp lại firmware. Chứng chỉ có hạn một năm.
+5. Arduino IDE dùng ESP32S3 Dev Module, Arduino-ESP32 3.x, ArduinoJson 7, DHT sensor library, Adafruit Unified Sensor. Mở tree_watering_esp32.ino, ngắt nguồn cấp bơm rồi mới nạp. Thiếu mqtt_local.h, firmware chạy offline.
 6. Kiểm tra /api/status sau khi NTP và MQTT kết nối. Xem /api/sensors/current sau lần đọc đầu tiên. Kiểm tra lệnh tắt trước khi cấp nguồn bơm. Khi mất kết nối, thiết bị có thể tự tưới lại theo ngưỡng cảm biến. Lệnh tắt tức thời không thay thế chế độ manual hay việc ngắt nguồn khi bảo trì.
 
 Xem [quy ước bản tin và API](../backend/README.md). Tần suất status là 10 giây, telemetry là 5 phút. Dữ liệu và lịch dùng thời gian thực. Broker không lưu lịch sử qua lần khởi động lại, backend gửi lại cấu hình từ PostgreSQL khi kết nối.

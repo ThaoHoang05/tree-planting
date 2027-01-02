@@ -1,6 +1,6 @@
 # Hệ thống tưới cây thông minh • Bàn giao ngày 30/12/2026
 
-**Nhánh làm việc** `backend`. Muốn chạy trên laptop, bắt đầu với [hướng dẫn chạy và kiểm thử](chay_va_kiem_thu.md). Khi có ESP32, ưu tiên [kiểm chứng trên mạch thật](viec_con_lai.md). Frontend và backend xem [thông số cho người dùng config](thong_so_nguoi_dung.md).
+**Nhánh làm việc** `backend`. Muốn chạy trên laptop, bắt đầu với [hướng dẫn chạy và kiểm thử](chay_va_kiem_thu.md). Khi có ESP32, ưu tiên [kiểm chứng trên mạch thật](viec_con_lai.md). Frontend và backend xem [luồng thiết lập và thông số cho người dùng config](thong_so_nguoi_dung.md).
 
 ## Những gì đã thay đổi
 

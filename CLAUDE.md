@@ -32,7 +32,7 @@ tree-planting/
 └── LICENSE
 ```
 
-Sketch chính hiện nằm tại `firmware/watering_esp32/tree_watering_esp32/tree_watering_esp32.ino`. Không commit `secrets.h` chứa thông tin kết nối WiFi và MQTT.
+Sketch chính hiện nằm tại `firmware/watering_esp32/tree_watering_esp32/tree_watering_esp32.ino`. Không commit `mqtt_local.h` (địa chỉ, tài khoản MQTT). WiFi do người dùng nhập qua mạng `TuoiCay-XXXX` (`wifi_setup.h`), lưu trong flash; giữ nút BOOT 5 giây để đổi.
 
 Quy tắc Arduino: file `.ino` phải nằm trong thư mục trùng tên. Tên file/thư mục: chữ thường, gạch dưới, không dấu, không khoảng trắng.
 
@@ -81,7 +81,7 @@ Board: **ESP32-S3 DevKitC N16R8** (2 cổng USB-C). Dùng **cổng COM/UART (chi
 3. Thủ công — **xong** qua Serial (`on`, `off`, `auto`, `status`); sau này nhận lệnh qua MQTT.
 4. AI tự quyết — chưa làm.
 
-Mọi chế độ: chặn bơm khi bồn hết nước (khi có cảm biến mực nước); mất WiFi → tự về chế độ cảm biến.
+Mọi chế độ: chặn bơm khi bồn hết nước (khi có cảm biến mực nước) và khi đang cài WiFi; không tự tưới khi người dùng chưa lưu cấu hình lần đầu (`revision > 1`); mất WiFi → tự về chế độ cảm biến.
 
 ### Quy ước code
 - Comment và chuỗi Serial **không dấu** (tránh lỗi font trên Serial Monitor).

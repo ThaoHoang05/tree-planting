@@ -1,9 +1,8 @@
 #pragma once
 #include <ArduinoJson.h>
-#include <WiFi.h>
 #include <mqtt_client.h>
-#include "secrets.h"
 #include "mqtt_local.h"
+#include "wifi_setup.h"
 
 #define TOPIC "irrigation/" MQTT_DEVICE "/"
 struct Packet { bool config; char data[1536]; };
@@ -46,11 +45,9 @@ static void mqttEvent(void*, esp_event_base_t, int32_t id, void* data) {
 }
 
 static void startNetwork() {
+  startWifi();
   packets = xQueueCreate(5, sizeof(Packet));
   if (!packets) return;
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   configTime(7 * 3600, 0, "pool.ntp.org", "time.google.com");
 }
 
@@ -120,11 +117,13 @@ static void applyConfig(JsonDocument& d) {
   pumpLimit = limit * 1000UL;
   soak = rest * 1000UL;
   revision = rev;
+  configured = rev > 1;   // backend tao revision 1, nguoi dung luu lan dau thanh 2
+  saveConfig();
   statusDirty = true;
 }
 
 static bool readyToPump() {
-  return !pumpOn && soilOk && waterOk && millis() >= STARTUP_DELAY_MS &&
+  return !pumpOn && !portalOn && configured && soilOk && waterOk && millis() >= STARTUP_DELAY_MS &&
          millis() - lastRead < 5000 && (!everWatered || millis() - pumpStoppedAt >= soak);
 }
 
@@ -158,6 +157,7 @@ static void applyCommand(JsonDocument& d, time_t ts) {
 }
 
 static void pollNetwork() {
+  pollWifi();
   if (!packets) return;
   time_t ts = time(nullptr);
   bool wifi = WiFi.status() == WL_CONNECTED;

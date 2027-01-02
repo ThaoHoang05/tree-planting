@@ -17,12 +17,17 @@
     on    : bat bom thu cong (tu tat sau MAX_PUMP_MS)
     off   : tat bom, chuyen sang thu cong
     status: in trang thai hien tai
+    wifi  : mo trang cai dat WiFi (hoac giu nut BOOT 5 giay)
+
+  Lan dau: nguoi dung nhap WiFi qua mang TuoiCay-XXXX, roi luu cau hinh tren web.
+  Chua luu cau hinh thi khong tu tuoi.
 
   Thu vien: "DHT sensor library" + "Adafruit Unified Sensor" (Adafruit)
   Board: ESP32S3 Dev Module, cong COM/UART, USB CDC On Boot = Disabled, Serial 115200
 */
 
 #include <DHT.h>
+#include <Preferences.h>
 
 // ================== CAU HINH ==================
 // --- Chan (khop voi board han) ---
@@ -33,6 +38,12 @@ const int PIN_WATER  = 7;
 const int PIN_DHT    = 17;
 const int PIN_RELAY1 = 18;   // bom
 const int PIN_RELAY2 = 8;    // du phong (van / bom thu 2)
+
+const int PIN_BOOT   = 0;    // nut BOOT co san tren board, chi doc khi dang chay
+
+// --- Trang cai dat WiFi ---
+const char* const SETUP_AP_PASSWORD = "tuoicay123";   // mat khau mang TuoiCay-XXXX, it nhat 8 ky tu
+const unsigned long PORTAL_TIMEOUT_MS = 600000;       // tu dong sau 10 phut neu da co WiFi cu
 
 // --- Bat / tat cam bien chua lap ---
 const bool USE_RAIN  = false;  // doi thanh true khi da cam cam bien mua
@@ -87,6 +98,37 @@ unsigned long pumpLimit = MAX_PUMP_MS, runLimit = MAX_PUMP_MS, soak = SOAK_MS;
 bool statusDirty = true;
 const char* pumpReason = "startup";
 int64_t lastWatered = 0;
+bool configured = false;   // nguoi dung da luu cau hinh lan dau chua
+bool portalOn = false;     // dang mo trang cai dat WiFi -> chan bom
+
+// ---------- Cau hinh nguoi dung, giu qua khoi dong lai ----------
+struct SavedConfig { uint32_t version; float on, off; uint32_t limit, soak, configured; };
+
+void loadConfig() {
+  Preferences p;
+  SavedConfig c{};
+  if (!p.begin("tuoi", true)) return;
+  size_t n = p.getBytes("cfg", &c, sizeof(c));
+  p.end();
+  if (n != sizeof(c) || c.version != 1 || !c.configured) return;
+  if (!(c.on >= 0 && c.on < c.off && c.off <= 100) || c.limit < 1000 || c.limit > MAX_PUMP_MS ||
+      c.soak < SOAK_MS || c.soak > 86400000UL) return;
+  soilOn = c.on;
+  soilOff = c.off;
+  pumpLimit = runLimit = c.limit;
+  soak = c.soak;
+  configured = true;
+}
+
+void saveConfig() {
+  SavedConfig c{1, soilOn, soilOff, (uint32_t)pumpLimit, (uint32_t)soak, configured}, old{};
+  Preferences p;
+  if (!p.begin("tuoi", false)) return;
+  // Chi ghi khi co thay doi de do mon flash
+  if (p.getBytes("cfg", &old, sizeof(old)) != sizeof(old) || memcmp(&c, &old, sizeof(c)))
+    p.putBytes("cfg", &c, sizeof(c));
+  p.end();
+}
 
 // ---------- Relay (kich muc THAP) ----------
 void setPump(bool on, const char* reason) {
@@ -166,8 +208,20 @@ void controlPump() {
     return;
   }
 
+  // Dang cai dat WiFi -> chan bom (moi che do)
+  if (portalOn) {
+    setPump(false, "cai dat WiFi");
+    return;
+  }
+
   if (!soilOk) setPump(false, "loi cam bien");
   if (mode != MODE_AUTO) return;
+
+  // Nguoi dung chua luu cau hinh lan dau -> khong tu tuoi
+  if (!configured) {
+    setPump(false, "chua thiet lap");
+    return;
+  }
 
   // Cho sau khoi dong de USB / Serial on dinh truoc khi bom chay
   if (now < STARTUP_DELAY_MS) return;
@@ -196,6 +250,8 @@ void printStatus() {
   if (isnan(temp) || isnan(hum)) Serial.print("DHT11: loi | ");
   else Serial.printf("%.1f C, %.0f%% | ", temp, hum);
 
+  if (!configured) Serial.print("CHUA THIET LAP | ");
+
   if (pumpOn) {
     Serial.printf("Bom: BAT (%lus)\n", (millis() - pumpStartedAt) / 1000);
   } else if (mode == MODE_AUTO && everWatered && millis() - pumpStoppedAt < soak) {
@@ -204,6 +260,8 @@ void printStatus() {
     Serial.println("Bom: tat");
   }
 }
+
+void startPortal();
 
 // ---------- Lenh tu Serial ----------
 void handleSerial() {
@@ -219,21 +277,30 @@ void handleSerial() {
   } else if (cmd == "on") {
     mode = MODE_MANUAL;
     if (!waterOk) Serial.println("=> Khong bat duoc: bon het nuoc");
+    else if (portalOn) Serial.println("=> Khong bat duoc: dang cai dat WiFi");
     else setPump(true, "lenh thu cong");
   } else if (cmd == "off") {
     mode = MODE_MANUAL;
     setPump(false, "lenh thu cong");
   } else if (cmd == "status") {
     printStatus();
+  } else if (cmd == "wifi") {
+    startPortal();
   } else if (cmd.length() > 0) {
-    Serial.println("Lenh: auto | on | off | status");
+    Serial.println("Lenh: auto | on | off | status | wifi");
   }
 }
 
-#if __has_include("secrets.h") && __has_include("mqtt_local.h")
+#if __has_include("mqtt_local.h")
+#include "wifi_setup.h"
 #include "irrigation_mqtt.h"
 #else
-void startNetwork() { Serial.println("MQTT disabled: missing secrets.h or mqtt_local.h"); }
+// Ban thu khong mang: khong co cho thiet lap nen dung nguong mac dinh
+void startPortal() { Serial.println("Ban nay khong co WiFi: thieu mqtt_local.h"); }
+void startNetwork() {
+  configured = true;
+  Serial.println("MQTT disabled: missing mqtt_local.h");
+}
 void pollNetwork() {}
 #endif
 
@@ -252,14 +319,15 @@ void setup() {
   analogSetAttenuation(ADC_11db);
   dht.begin();
   Serial.setTimeout(20);
+  loadConfig();
   startNetwork();
 
   Serial.println();
   Serial.println("=== He thong tuoi cay - board han ===");
-  Serial.printf("Bat bom khi dat < %d%%, tat khi >= %d%%, toi da %lus/lan, nghi %lus\n",
-                SOIL_ON_PCT, SOIL_OFF_PCT, MAX_PUMP_MS / 1000, SOAK_MS / 1000);
+  Serial.printf("Bat bom khi dat < %.0f%%, tat khi >= %.0f%%, toi da %lus/lan, nghi %lus\n",
+                soilOn, soilOff, pumpLimit / 1000, soak / 1000);
   Serial.printf("Muc nuoc: %s | Mua: %s\n", USE_WATER ? "bat" : "tat", USE_RAIN ? "bat" : "tat");
-  Serial.println("Lenh: auto | on | off | status");
+  Serial.println("Lenh: auto | on | off | status | wifi");
 }
 
 void loop() {

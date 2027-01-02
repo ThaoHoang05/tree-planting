@@ -159,9 +159,9 @@ Mong đợi `4 passed`. Các ca kiểm tra giới hạn cấu hình, Auth, dữ 
 ```
 
 3. Backend vẫn kết nối qua loopback 1883. ESP32 dùng TLS cổng 8883. Nếu Windows hỏi quyền mạng, chỉ cho phép LAN riêng tin cậy. Không mở cổng ra Internet.
-4. Mở `firmware/watering_esp32/tree_watering_esp32/`. Kiểm tra `mqtt_local.h` đã sinh. Nếu chưa có `secrets.h`, sao chép `secrets.example.h` thành `secrets.h` và điền WiFi. Đổi IP laptop thì tạo lại header và nạp lại.
+4. Mở `firmware/watering_esp32/tree_watering_esp32/`. Kiểm tra `mqtt_local.h` đã sinh. WiFi nhập sau khi nạp, qua mạng `TuoiCay-XXXX`, xem [hướng dẫn](thong_so_nguoi_dung.md). Đổi IP laptop thì tạo lại header và nạp lại.
 5. Arduino IDE 2 dùng ESP32 core 3.x, board **ESP32S3 Dev Module**, cổng COM/UART, **USB CDC On Boot = Disabled**, Serial 115200. Cài ArduinoJson 7, DHT sensor library và Adafruit Unified Sensor. Mở [sketch](../firmware/watering_esp32/tree_watering_esp32/tree_watering_esp32.ino), Verify rồi Upload.
-6. Chờ đồng bộ giờ. Trong Swagger kiểm tra `online=true` và `reported.revision` khớp `revision`. Đối chiếu `soilRaw` với Serial, kiểm tra mẫu tiếp theo sau khoảng 5 phút. Nếu thấy `MQTT disabled`, kiểm tra hai header và nạp lại.
+6. Chờ đồng bộ giờ. Trong Swagger kiểm tra `online=true` và `reported.revision` khớp `revision`. Đối chiếu `soilRaw` với Serial, kiểm tra mẫu tiếp theo sau khoảng 5 phút. Nếu thấy `MQTT disabled`, kiểm tra `mqtt_local.h` và nạp lại.
 
 ## 7. Thử lệnh, lịch và tình huống lỗi
 
